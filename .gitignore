@@ -1,0 +1,17 @@
+# Go 编译产物
+*.exe
+*.exe~
+*.test
+*.out
+/bin/
+
+# 本地环境配置
+.env
+.env.*
+!.env.example
+
+# 编辑器与系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
