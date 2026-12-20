@@ -53,6 +53,25 @@ func (this *Server) Handler(conn net.Conn) {
 
 	this.BroadCast(user, "已上线")
 
+	go func() {
+		buff := make([]byte, 4096)
+		for {
+			n, err := conn.Read(buff)
+			if n == 0 {
+				this.mapLock.Lock()
+				delete(this.OnlineMap, user.Name)
+				this.mapLock.Unlock()
+				this.BroadCast(user, "已下线")
+				return
+			}
+			if err != nil {
+				fmt.Println("conn read err:", err)
+				return
+			}
+			msg := string(buff[0 : n-1])
+			this.BroadCast(user, msg)
+		}
+	}()
 	select {} //先阻塞预留后续功能
 	//go程不存在父子绑定关系，不存在说哪个go程或者函数结束，会导致它内部派出的go程结束，main除外
 }
