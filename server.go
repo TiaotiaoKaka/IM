@@ -3,19 +3,58 @@ package main
 import (
 	"fmt"
 	"net"
+	"sync"
 )
 
 type Server struct {
-	Ip   string
-	Port int
+	Ip        string
+	Port      int
+	OnlineMap map[string]*User //在线用户表
+	mapLock   sync.RWMutex     //读写锁
+	Message   chan string
 }
 
 func NewServer(ip string, port int) *Server {
-	return &Server{Ip: ip, Port: port}
+	server := &Server{
+		Ip:        ip,
+		Port:      port,
+		OnlineMap: make(map[string]*User),
+		Message:   make(chan string),
+	}
+
+	return server
+}
+
+func (this *Server) ListenMessage() {
+	for {
+		msg, _ := <-this.Message
+		this.mapLock.Lock()
+		for _, v := range this.OnlineMap {
+			go func(user *User, message string) {
+				user.C <- message
+			}(v, msg)
+
+		}
+		this.mapLock.Unlock()
+	}
+}
+
+func (this *Server) BroadCast(user *User, msg string) {
+	sendMsg := "[" + user.Addr + "]" + user.Name + ":" + msg + "\n"
+	this.Message <- sendMsg
 }
 
 func (this *Server) Handler(conn net.Conn) {
-	fmt.Println("正在处理")
+	user := NewUser(conn)
+	//读写锁
+	this.mapLock.Lock()
+	this.OnlineMap[user.Name] = user
+	this.mapLock.Unlock()
+
+	this.BroadCast(user, "已上线")
+
+	select {} //先阻塞预留后续功能
+	//go程不存在父子绑定关系，不存在说哪个go程或者函数结束，会导致它内部派出的go程结束，main除外
 }
 func (this *Server) Start() {
 	//socket listening
@@ -25,13 +64,16 @@ func (this *Server) Start() {
 		fmt.Println("net.Listen err:", err)
 		return
 	}
+	go this.ListenMessage()
 	defer listener.Close()
 	for {
+		//监听用户上线状态
 		conn, err := listener.Accept()
 		if err != nil {
 			fmt.Println("listener accept err:", err)
 			continue
 		}
+		//用户上线，创建并启动用户工作协程
 		go this.Handler(conn)
 
 	}
