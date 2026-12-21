@@ -2,6 +2,7 @@ package main
 
 import (
 	"net"
+	"strings"
 )
 
 type User struct {
@@ -51,6 +52,24 @@ func (this *User) DoMessage(msg string) {
 			//因此可以先复制用户列表，解锁后再发送，消息发送统一通过用户发送队列处理
 		}
 		this.server.mapLock.Unlock()
+	} else if len(msg) >= 7 && msg[:7] == "rename|" {
+		newName := msg[7:]
+		if strings.TrimSpace(newName) == "" {
+			this.SendMessage("用户名不能为空")
+			return
+		}
+		this.server.mapLock.Lock()
+		_, exist := this.server.OnlineMap[newName]
+		if exist == false {
+			delete(this.server.OnlineMap, this.Name)
+			this.Name = newName
+			this.server.OnlineMap[this.Name] = this
+			this.server.mapLock.Unlock()
+			this.SendMessage("你已修改用户名为" + this.Name)
+		} else {
+			this.server.mapLock.Unlock()
+			this.SendMessage("用户名已存在")
+		}
 	} else {
 		this.server.BroadCast(this, msg)
 	}
