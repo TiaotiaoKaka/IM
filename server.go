@@ -45,23 +45,16 @@ func (this *Server) BroadCast(user *User, msg string) {
 }
 
 func (this *Server) Handler(conn net.Conn) {
-	user := NewUser(conn)
+	user := NewUser(conn, this)
 	//读写锁
-	this.mapLock.Lock()
-	this.OnlineMap[user.Name] = user
-	this.mapLock.Unlock()
-
-	this.BroadCast(user, "已上线")
+	user.Online()
 
 	go func() {
 		buff := make([]byte, 4096)
 		for {
 			n, err := conn.Read(buff)
 			if n == 0 {
-				this.mapLock.Lock()
-				delete(this.OnlineMap, user.Name)
-				this.mapLock.Unlock()
-				this.BroadCast(user, "已下线")
+				user.Offline()
 				return
 			}
 			if err != nil {
@@ -69,7 +62,7 @@ func (this *Server) Handler(conn net.Conn) {
 				return
 			}
 			msg := string(buff[0 : n-1])
-			this.BroadCast(user, msg)
+			user.DoMessage(msg)
 		}
 	}()
 	select {} //先阻塞预留后续功能
