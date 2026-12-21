@@ -43,7 +43,21 @@ func (this *User) Offline() {
 }
 
 func (this *User) DoMessage(msg string) {
-	this.server.BroadCast(this, msg)
+	if msg == "who" {
+		this.server.mapLock.Lock()
+		for _, u := range this.server.OnlineMap {
+			onlineMsg := "[" + u.Addr + "]" + u.Name + ":在线"
+			this.SendMessage(onlineMsg) //若是客户端读取太慢此时会阻塞一切读写在线表的功能
+			//因此可以先复制用户列表，解锁后再发送，消息发送统一通过用户发送队列处理
+		}
+		this.server.mapLock.Unlock()
+	} else {
+		this.server.BroadCast(this, msg)
+	}
+}
+
+func (this *User) SendMessage(msg string) {
+	this.conn.Write([]byte(msg + "\n"))
 }
 
 // 监听当前user channel的方法，一旦有消息就使用conn 直接发送给对应的客户端
