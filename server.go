@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"time"
 )
 
 type Server struct {
@@ -48,7 +49,7 @@ func (this *Server) Handler(conn net.Conn) {
 	user := NewUser(conn, this)
 	//读写锁
 	user.Online()
-
+	onlineTag := make(chan bool)
 	go func() {
 		buff := make([]byte, 4096)
 		for {
@@ -63,9 +64,25 @@ func (this *Server) Handler(conn net.Conn) {
 			}
 			msg := string(buff[0 : n-1])
 			user.DoMessage(msg)
+			onlineTag <- true
 		}
 	}()
-	select {} //先阻塞预留后续功能
+	for {
+		select {
+		case <-onlineTag:
+			//只要触发此条件，循环就会重新开始，重新开始强踢倒计时
+		case <-time.After(time.Second * 10):
+			user.SendMessage("你被踢出！")
+			this.mapLock.Lock()
+			delete(this.OnlineMap, user.Name)
+			this.mapLock.Unlock()
+			close(user.C)
+			conn.Close()
+			return
+
+		} //超时强踢
+
+	}
 	//go程不存在父子绑定关系，不存在说哪个go程或者函数结束，会导致它内部派出的go程结束，main除外
 }
 func (this *Server) Start() {

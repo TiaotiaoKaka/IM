@@ -82,7 +82,11 @@ func (this *User) SendMessage(msg string) {
 // 监听当前user channel的方法，一旦有消息就使用conn 直接发送给对应的客户端
 func (this *User) ListenMessage() {
 	for {
-		msg, _ := <-this.C
+		msg, ok := <-this.C
+		//应该检测是否用户的C还存在，若是被服务端停掉，则这里读出false就要停止用户go程
+		if ok == false {
+			return
+		}
 		this.conn.Write([]byte(msg + "\n"))
 	}
 }
